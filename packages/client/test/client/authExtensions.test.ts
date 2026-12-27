@@ -408,6 +408,23 @@ describe('createPrivateKeyJwtAuth', () => {
         expect(parts).toHaveLength(3);
     });
 
+    it.each(['RS256', 'ES256'])('creates a verifiable JWT from a %s PKCS#8 key given as DER bytes or PEM bytes', async alg => {
+        const jose = await import('jose');
+        const { privateKey, publicKey } = await jose.generateKeyPair(alg, { extractable: true });
+        const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', privateKey));
+        const pem = new TextEncoder().encode(await jose.exportPKCS8(privateKey));
+
+        for (const bytes of [der, pem]) {
+            const addClientAuth = createPrivateKeyJwtAuth({ issuer: 'client-id', subject: 'client-id', privateKey: bytes, alg });
+            const params = new URLSearchParams();
+            await addClientAuth(new Headers(), params, 'https://auth.example.com/token', undefined);
+
+            const { protectedHeader, payload } = await jose.jwtVerify(params.get('client_assertion')!, publicKey);
+            expect(protectedHeader.alg).toBe(alg);
+            expect(payload.iss).toBe('client-id');
+        }
+    });
+
     it('uses metadata.issuer as audience when available', async () => {
         const addClientAuth = createPrivateKeyJwtAuth(baseOptions);
 

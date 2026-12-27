@@ -78,8 +78,8 @@ export function createPrivateKeyJwtAuth(options: {
                 throw new Error(`Unsupported algorithm ${alg}`);
             }
         } else if (options.privateKey instanceof Uint8Array) {
-            // Assume PKCS#8 DER in Uint8Array for asymmetric algorithms
-            key = alg.startsWith('HS') ? options.privateKey : await jose.importPKCS8(new TextDecoder().decode(options.privateKey), alg);
+            // An HMAC secret, or a PKCS#8 key as DER bytes or PEM text
+            key = alg.startsWith('HS') ? options.privateKey : await jose.importPKCS8(pkcs8Pem(options.privateKey), alg);
         } else {
             // Treat as JWK
             key = await jose.importJWK(options.privateKey as JWK, alg);
@@ -99,6 +99,14 @@ export function createPrivateKeyJwtAuth(options: {
         params.set('client_assertion', assertion);
         params.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
     };
+}
+
+// DER starts with a SEQUENCE tag (0x30) and is wrapped as PEM for `jose.importPKCS8`; anything else is read as PEM text.
+function pkcs8Pem(bytes: Uint8Array): string {
+    if (bytes[0] !== 0x30) return new TextDecoder().decode(bytes);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCodePoint(byte);
+    return `-----BEGIN PRIVATE KEY-----\n${btoa(binary)}\n-----END PRIVATE KEY-----`;
 }
 
 /**
@@ -258,7 +266,7 @@ export interface PrivateKeyJwtProviderOptions {
 
     /**
      * The private key for signing JWT assertions.
-     * Can be a PEM string, Uint8Array, or JWK object.
+     * Can be a PEM string, a Uint8Array (PKCS#8 DER or PEM bytes, or the secret for `HS*`), or a JWK object.
      */
     privateKey: string | Uint8Array | Record<string, unknown>;
 
