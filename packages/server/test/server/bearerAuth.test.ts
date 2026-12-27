@@ -62,12 +62,11 @@ describe('verifyBearerToken', () => {
         });
     });
 
-    it('enforces requiredScopes before expiry (matching the Express middleware order)', async () => {
-        // Expired AND missing a scope: the scope failure wins, as it always has.
+    it('rejects an expired token as invalid_token even when it also lacks a required scope', async () => {
         const verifier = verifierReturning({ ...validAuthInfo, scopes: ['read'], expiresAt: Date.now() / 1000 - 100 });
         await expect(verifyBearerToken('Bearer t', { verifier, requiredScopes: ['read', 'write'] })).rejects.toMatchObject({
-            code: OAuthErrorCode.InsufficientScope,
-            message: 'Insufficient scope'
+            code: OAuthErrorCode.InvalidToken,
+            message: 'Token has expired'
         });
     });
 
@@ -240,6 +239,18 @@ describe('requireBearerAuth (web-standard)', () => {
         });
         const result = await gate(new Request('https://api.example.com/mcp', { headers: { authorization: 'Bearer t' } }));
         expect((result as Response).status).toBe(403);
+    });
+
+    it('resolves to a 401 Response for an expired token that also lacks a required scope', async () => {
+        const gate = requireBearerAuth({
+            verifier: verifierReturning({ ...validAuthInfo, scopes: ['read'], expiresAt: Date.now() / 1000 - 100 }),
+            requiredScopes: ['read', 'write']
+        });
+        const result = await gate(new Request('https://api.example.com/mcp', { headers: { authorization: 'Bearer t' } }));
+        expect(result).toBeInstanceOf(Response);
+        const response = result as Response;
+        expect(response.status).toBe(401);
+        expect(response.headers.get('WWW-Authenticate')).toMatch(/^Bearer error="invalid_token"/);
     });
 
     it('passes expectedResource through to the token check', async () => {
