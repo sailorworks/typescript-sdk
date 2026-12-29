@@ -1185,7 +1185,7 @@ export abstract class Protocol<ContextT extends BaseContext> {
         // `{method, result}` shape (or are not objects at all) are dropped
         // and their keys recorded so the handler can re-issue the input
         // request instead of hard-failing (D-059 posture).
-        const partitionedInputResponses = lifted.inputResponses === undefined ? undefined : partitionInputResponses(lifted.inputResponses);
+        const partitionedInputResponses = isPlainObject(lifted.inputResponses) ? partitionInputResponses(lifted.inputResponses) : undefined;
 
         const baseCtx: BaseContext = {
             sessionId: capturedTransport?.sessionId,

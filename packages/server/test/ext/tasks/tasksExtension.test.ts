@@ -115,4 +115,13 @@ describe('tasks/update', () => {
         expect((await call(tasks, 'tasks/update', { taskId, inputResponses: {} })).result).toMatchObject({ resultType: 'complete' });
         store.close();
     });
+
+    it.each([[null], ['nope'], [[]], [5]])('answers -32602 when inputResponses is %j', async inputResponses => {
+        const store = new InMemoryTaskStore();
+        const tasks = new TasksExtension(store);
+        const { taskId } = await store.create({ ttlMs: null });
+        const { error } = await call(tasks, 'tasks/update', { taskId, inputResponses });
+        expect(error).toMatchObject({ code: -32_602 });
+        store.close();
+    });
 });
