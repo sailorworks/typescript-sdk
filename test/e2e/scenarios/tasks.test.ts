@@ -277,4 +277,5 @@ verifies('typescript:tasks:legacy-era:not-served', async ({ transport }: TestArg
     const refused = await client.callTool({ name: 'greet', arguments: { name: 'x' } });
     expect(refused.isError).toBe(true);
     expect(JSON.stringify(refused.content)).toContain('it is not served on 2025-11-25');
+    await expect(client.callTool({ name: 'sneaky' })).resolves.toMatchObject({ isError: true });
 });

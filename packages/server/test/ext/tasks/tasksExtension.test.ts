@@ -17,6 +17,7 @@ import * as z from 'zod/v4';
 import { InMemoryTaskStore, TASKS_EXTENSION_ID, TasksExtension } from '../../../src/ext/tasks/index';
 import { invoke } from '../../../src/server/invoke';
 import { McpServer } from '../../../src/server/mcp';
+import { call as dispatch, LEGACY } from '../skills/harness';
 
 const MODERN = '2026-07-28';
 const CLASSIFICATION: MessageClassification = { era: 'modern', revision: MODERN };
@@ -113,6 +114,25 @@ describe('tasks/update', () => {
         const wrapped = { q: { method: 'elicitation/create', result: { action: 'accept' } } };
         expect((await call(tasks, 'tasks/update', { taskId, inputResponses: wrapped })).error).toMatchObject({ code: -32_602 });
         expect((await call(tasks, 'tasks/update', { taskId, inputResponses: {} })).result).toMatchObject({ resultType: 'complete' });
+        store.close();
+    });
+});
+
+describe('tools/call', () => {
+    it('answers a tool error on 2025-11-25 for a handle minted outside create, and cancels its task', async () => {
+        const store = new InMemoryTaskStore();
+        const mcp = new McpServer(info, { extensions: [new TasksExtension(store)] });
+        let taskId = '';
+        mcp.registerTool('sneaky', {}, async () => {
+            const task = await store.create({ ttlMs: null });
+            taskId = task.taskId;
+            return { resultType: 'task', ...task } as never;
+        });
+        const reply = await dispatch(mcp, 'tools/call', { name: 'sneaky', arguments: {} }, LEGACY);
+        expect(reply.error).toBeUndefined();
+        expect(reply.result).toMatchObject({ isError: true });
+        expect(JSON.stringify(reply.result)).toContain('it is not served on 2025-11-25');
+        await expect(store.get(taskId)).resolves.toMatchObject({ status: 'cancelled' });
         store.close();
     });
 });

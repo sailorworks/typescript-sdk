@@ -255,6 +255,10 @@ export class TasksExtension implements ServerExtension {
                 if (typeof handle.taskId === 'string') {
                     await this.store.cancel(handle.taskId, { principal: this.#principal(requestCtx) }).catch(() => false);
                 }
+                // -32021 is defined from 2026-07-28; earlier revisions get a tool error.
+                if (requestCtx.mcpReq.envelope === undefined) {
+                    return { content: [{ type: 'text', text: (error as Error).message }], isError: true };
+                }
                 throw error;
             }
             return result;
